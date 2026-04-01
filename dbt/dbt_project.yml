@@ -1,0 +1,47 @@
+name: ecommerce_elt
+version: "1.0.0"
+config-version: 2
+
+profile: ecommerce_elt
+
+model-paths:  ["models"]
+test-paths:   ["tests"]
+macro-paths:  ["macros"]
+docs-paths:   ["docs"]
+
+target-path:  "target"
+clean-targets: ["target", "dbt_packages"]
+
+# ─── Model configuration ──────────────────────────────────────────────────────
+
+models:
+  ecommerce_elt:
+
+    staging:
+      +schema:      staging
+      +materialized: view        # Views in staging — no storage cost, always fresh
+      +tags:        ["staging"]
+
+    intermediate:
+      +schema:      intermediate
+      +materialized: ephemeral   # Inlined into mart queries — no intermediate tables
+      +tags:        ["intermediate"]
+
+    marts:
+      +schema:      marts
+      +materialized: table       # Materialized tables for BI tool performance
+      +tags:        ["marts"]
+      +post-hook:   "COMMENT ON TABLE {{ this }} IS 'Last refreshed: {{ run_started_at }}'"
+
+# ─── Variables ────────────────────────────────────────────────────────────────
+
+vars:
+  # Lookback window for incremental models (days)
+  incremental_lookback_days: 3
+
+  # Default currency for normalization
+  default_currency: "USD"
+
+  # Databases
+  raw_database:       "ECOMMERCE_ELT_RAW_DB"
+  analytics_database: "ECOMMERCE_ELT_ANALYTICS_DB"

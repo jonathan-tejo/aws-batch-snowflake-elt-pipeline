@@ -1,0 +1,10 @@
+variable "project_name"             { type = string }
+variable "environment"              { type = string }
+variable "aws_region"               { type = string }
+variable "batch_execution_role_arn" { type = string }
+variable "batch_job_role_arn"       { type = string }
+variable "max_vcpus"                { type = number }
+variable "ecr_ingestion_image_uri"  { type = string }
+variable "ecr_processor_image_uri"  { type = string }
+variable "raw_bucket_name"          { type = string }
+variable "refine_bucket_name"       { type = string }

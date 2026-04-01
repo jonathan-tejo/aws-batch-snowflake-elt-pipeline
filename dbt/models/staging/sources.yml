@@ -1,0 +1,58 @@
+version: 2
+
+sources:
+  - name: raw_ecommerce
+    description: "Raw e-commerce tables loaded from S3 refine bucket via COPY INTO"
+    database: "{{ var('raw_database') }}"
+    schema: ecommerce
+    loader: aws_batch
+    loaded_at_field: _processed_at
+
+    freshness:
+      warn_after:  {count: 25, period: hour}
+      error_after: {count: 49, period: hour}
+
+    tables:
+      - name: raw_orders
+        description: "Orders as received from the source API"
+        columns:
+          - name: order_id
+            description: "Unique order identifier"
+            tests: [not_null]
+          - name: customer_id
+            tests: [not_null]
+          - name: total_amount
+            tests: [not_null]
+          - name: currency
+            tests: [not_null]
+          - name: created_at
+            tests: [not_null]
+
+      - name: raw_order_items
+        description: "Order line items (exploded from orders)"
+        columns:
+          - name: order_id
+            tests: [not_null]
+          - name: product_id
+            tests: [not_null]
+          - name: quantity
+            tests:
+              - not_null
+              - dbt_utils.accepted_range:
+                  min_value: 1
+
+      - name: raw_customers
+        description: "Customer master data"
+        columns:
+          - name: customer_id
+            tests: [not_null, unique]
+          - name: email
+            tests: [not_null]
+
+      - name: raw_products
+        description: "Product catalog (full load weekly)"
+        columns:
+          - name: product_id
+            tests: [not_null, unique]
+          - name: price
+            tests: [not_null]

@@ -1,0 +1,25 @@
+ecommerce_elt:
+  target: dev
+
+  outputs:
+    dev:
+      type: snowflake
+      account:   "{{ env_var('SNOWFLAKE_ACCOUNT') }}"
+      user:      "{{ env_var('SNOWFLAKE_USER') }}"
+      password:  "{{ env_var('SNOWFLAKE_PASSWORD') }}"
+      role:      SYSADMIN
+      database:  ECOMMERCE_ELT_ANALYTICS_DB
+      warehouse: TRANSFORMING_WH
+      schema:    dbt_dev_{{ env_var('DBT_USER', 'local') }}   # Isolated dev schema per developer
+      threads:   4
+
+    prod:
+      type: snowflake
+      account:   "{{ env_var('SNOWFLAKE_ACCOUNT') }}"
+      user:      "{{ env_var('SNOWFLAKE_USER') }}"
+      password:  "{{ env_var('SNOWFLAKE_PASSWORD') }}"
+      role:      TRANSFORMER_ROLE
+      database:  ECOMMERCE_ELT_ANALYTICS_DB
+      warehouse: TRANSFORMING_WH
+      schema:    dbt_prod
+      threads:   8

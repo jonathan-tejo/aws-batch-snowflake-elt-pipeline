@@ -1,0 +1,56 @@
+version: 2
+
+models:
+  - name: fct_orders
+    description: "Order fact table — grain: one row per order"
+    columns:
+      - name: order_key
+        tests: [not_null, unique]
+      - name: order_id
+        tests: [not_null, unique]
+      - name: customer_id
+        tests: [not_null]
+      - name: order_date
+        tests: [not_null]
+      - name: total_amount
+        tests: [not_null]
+      - name: order_status
+        tests:
+          - accepted_values:
+              values: ['pending', 'confirmed', 'shipped', 'delivered', 'cancelled', 'refunded']
+
+  - name: dim_customers
+    description: "Customer dimension (SCD Type 1)"
+    columns:
+      - name: customer_key
+        tests: [not_null, unique]
+      - name: customer_id
+        tests: [not_null, unique]
+      - name: email
+        tests: [not_null]
+      - name: customer_segment
+        tests:
+          - accepted_values:
+              values: ['vip', 'regular', 'new', 'prospect']
+
+  - name: mart_sales_daily
+    description: "Daily sales KPIs for BI dashboards"
+    columns:
+      - name: order_date
+        tests: [not_null]
+      - name: total_orders
+        tests: [not_null]
+      - name: gross_revenue
+        tests: [not_null]
+
+  - name: mart_customer_ltv
+    description: "Customer lifetime value and churn risk metrics"
+    columns:
+      - name: customer_id
+        tests: [not_null, unique]
+      - name: historical_ltv
+        tests: [not_null]
+      - name: churn_risk
+        tests:
+          - accepted_values:
+              values: ['low', 'medium', 'high', 'unknown']

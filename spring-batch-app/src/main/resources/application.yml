@@ -1,0 +1,62 @@
+spring:
+  application:
+    name: ecommerce-ingestion
+
+  batch:
+    job:
+      enabled: false          # Jobs are triggered programmatically, not on startup
+    jdbc:
+      initialize-schema: always
+
+  datasource:
+    url: jdbc:h2:mem:batchdb;DB_CLOSE_DELAY=-1
+    driver-class-name: org.h2.Driver
+
+ingestion:
+  api:
+    base-url: ${API_BASE_URL:https://api.example.com}
+    api-key: ${API_KEY:}
+    timeout-seconds: 30
+    page-size: 500
+
+  s3:
+    raw-bucket: ${RAW_BUCKET:ecommerce-elt-raw-local}
+    region: ${AWS_REGION:us-east-1}
+
+  watermark:
+    # Path within S3 raw bucket where watermark file is persisted
+    s3-key: _metadata/watermarks.json
+
+  batch:
+    chunk-size: 200
+    retry-limit: 3
+    skip-limit: 50
+
+---
+spring:
+  config:
+    activate:
+      on-profile: local
+
+  datasource:
+    url: jdbc:h2:file:./data/batchdb;DB_CLOSE_DELAY=-1
+
+ingestion:
+  api:
+    base-url: http://localhost:8080/mock
+
+logging:
+  level:
+    com.dataplatform: DEBUG
+    org.springframework.batch: INFO
+
+---
+spring:
+  config:
+    activate:
+      on-profile: aws
+
+logging:
+  level:
+    com.dataplatform: INFO
+    org.springframework.batch: WARN

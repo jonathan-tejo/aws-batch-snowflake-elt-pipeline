@@ -1,0 +1,42 @@
+# Secrets
+.env
+*.tfvars
+!*.tfvars.example
+profiles.yml
+!profiles.yml.example
+
+# Terraform
+**/.terraform/
+*.tfstate
+*.tfstate.backup
+*.tfplan
+.terraform.lock.hcl
+
+# dbt
+dbt/target/
+dbt/dbt_packages/
+dbt/logs/
+
+# Java / Maven
+spring-batch-app/target/
+*.jar
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+*.egg-info/
+
+# Docker
+.dockerignore
+
+# IDE
+.idea/
+.vscode/
+*.iml
+
+# OS
+.DS_Store
+Thumbs.db
+.claude/
+.github/

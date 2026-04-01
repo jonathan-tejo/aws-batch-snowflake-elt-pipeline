@@ -1,0 +1,10 @@
+-- dbt_utils is declared as a package dependency.
+-- This file documents the macro usage for reference.
+--
+-- Usage in models:
+--   {{ dbt_utils.generate_surrogate_key(['order_id']) }}
+--
+-- Produces a SHA-256 hash of the input fields, null-safe.
+-- Required package in packages.yml:
+--   - package: dbt-labs/dbt_utils
+--     version: [">=1.1.0", "<2.0.0"]
