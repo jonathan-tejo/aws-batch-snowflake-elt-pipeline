@@ -1,73 +1,73 @@
 # aws-batch-snowflake-elt-pipeline
 
-> End-to-end ELT data platform for e-commerce analytics using AWS Batch, Snowflake, dbt, Spring Batch, and Terraform.
+> Plataforma ELT de extremo a extremo para análisis de e-commerce usando AWS Batch, Snowflake, dbt, Spring Batch y Terraform.
 
 ---
 
-## Overview
+## Descripción general
 
-This project implements a production-grade ELT pipeline that ingests e-commerce data (orders, customers, products) from external APIs, processes it through a three-layer architecture (Raw → Refine → Consumer), and exposes analytical models in Snowflake for BI consumption.
+Este proyecto implementa un pipeline ELT de nivel productivo que ingesta datos de e-commerce (pedidos, clientes, productos) desde APIs externas, los procesa a través de una arquitectura de tres capas (Raw → Refine → Consumer) y expone modelos analíticos en Snowflake para consumo por herramientas de BI.
 
-**What this demonstrates:**
-- Batch data ingestion with incremental loading (Spring Batch)
-- Cloud-native job orchestration with AWS Batch + Docker
-- Analytical modeling with dbt (staging → intermediate → marts)
-- Infrastructure as Code with Terraform (modular, reusable)
-- Data quality enforcement at every layer
+**Qué demuestra este proyecto:**
+- Ingesta batch de datos con carga incremental (Spring Batch)
+- Orquestación de jobs en la nube con AWS Batch + Docker
+- Modelado analítico con dbt (staging → intermediate → marts)
+- Infraestructura como Código con Terraform (modular y reutilizable)
+- Control de calidad de datos en cada capa
 
 ---
 
-## Architecture
+## Arquitectura
 
 ```
 ┌─────────────────────────────────────────────────────────────────┐
-│                        DATA SOURCES                             │
-│         REST API (Orders) │ CSV (Products) │ API (Customers)    │
+│                      FUENTES DE DATOS                           │
+│       REST API (Pedidos) │ CSV (Productos) │ API (Clientes)     │
 └──────────────┬────────────┴────────────────┴────────────────────┘
                │
                ▼
 ┌─────────────────────────────────────────────────────────────────┐
-│                    INGESTION LAYER                              │
+│                     CAPA DE INGESTA                             │
 │                    Spring Batch (Java)                          │
-│   - Incremental load via watermark (last_updated_at)           │
-│   - Schema validation on read                                   │
-│   - Retry logic (3 attempts, exponential backoff)              │
-│   - Partitioned output: s3://raw/orders/year=*/month=*/day=*/  │
-└──────────────────────────────┬──────────────────────────────────┘
-                               │
-                               ▼
+│   - Carga incremental via watermark (last_updated_at)          │
+│   - Validación de esquema en lectura                            │
+│   - Lógica de reintento (3 intentos, backoff exponencial)      │
+│   - Salida particionada: s3://raw/orders/year=*/month=*/day=*/ │
+└──────────────────────────┬──────────────────────────────────────┘
+                           │
+                           ▼
 ┌─────────────────────────────────────────────────────────────────┐
-│                  S3 RAW LAYER                                   │
-│   s3://{project}-raw/                                          │
+│                    CAPA RAW EN S3                               │
+│   s3://{proyecto}-raw/                                         │
 │   ├── orders/year=YYYY/month=MM/day=DD/                        │
 │   ├── customers/year=YYYY/month=MM/day=DD/                     │
 │   └── products/year=YYYY/month=MM/day=DD/                      │
-└──────────────────────────────┬──────────────────────────────────┘
-                               │
-                               ▼
+└──────────────────────────┬──────────────────────────────────────┘
+                           │
+                           ▼
 ┌─────────────────────────────────────────────────────────────────┐
-│                 PROCESSING LAYER                                │
-│                 AWS Batch (Python + Docker)                     │
-│   - Data cleaning (nulls, types, deduplication)                │
-│   - Normalization (currencies, dates, phone formats)           │
-│   - Referential integrity checks                               │
-│   - Output: Parquet with Snappy compression                    │
-└──────────────────────────────┬──────────────────────────────────┘
-                               │
-                               ▼
+│                   CAPA DE PROCESAMIENTO                         │
+│                  AWS Batch (Python + Docker)                    │
+│   - Limpieza de datos (nulos, tipos, deduplicación)            │
+│   - Normalización (monedas, fechas, formatos de teléfono)      │
+│   - Verificaciones de integridad referencial                   │
+│   - Salida: Parquet con compresión Snappy                      │
+└──────────────────────────┬──────────────────────────────────────┘
+                           │
+                           ▼
 ┌─────────────────────────────────────────────────────────────────┐
-│                  S3 REFINE LAYER                                │
-│   s3://{project}-refine/                                       │
+│                   CAPA REFINE EN S3                             │
+│   s3://{proyecto}-refine/                                      │
 │   ├── orders/year=YYYY/month=MM/day=DD/                        │
 │   ├── customers/                                               │
 │   └── products/                                                │
-└──────────────────────────────┬──────────────────────────────────┘
-                               │  (Snowflake COPY INTO via External Stage)
-                               ▼
+└──────────────────────────┬──────────────────────────────────────┘
+                           │  (Snowflake COPY INTO via External Stage)
+                           ▼
 ┌─────────────────────────────────────────────────────────────────┐
-│                    SNOWFLAKE                                    │
+│                       SNOWFLAKE                                 │
 │   ┌─────────────────────────────────────────────────────────┐  │
-│   │  RAW_DB → dbt staging models (stg_*)                    │  │
+│   │  RAW_DB → modelos de staging dbt (stg_*)                │  │
 │   ├─────────────────────────────────────────────────────────┤  │
 │   │  ANALYTICS_DB.intermediate (int_*)                      │  │
 │   ├─────────────────────────────────────────────────────────┤  │
@@ -76,166 +76,162 @@ This project implements a production-grade ELT pipeline that ingests e-commerce 
 └─────────────────────────────────────────────────────────────────┘
 ```
 
-### Pipeline Execution Flow
+### Flujo de ejecución del pipeline
 
 ```
-1. [Spring Batch]  Read API → Validate → Write JSON → s3://raw/
-2. [AWS Batch]     Read s3://raw/ → Clean → Enrich → Write Parquet → s3://refine/
-3. [Snowflake]     COPY INTO raw tables from external stage
+1. [Spring Batch]  Leer API → Validar → Escribir JSON → s3://raw/
+2. [AWS Batch]     Leer s3://raw/ → Limpiar → Enriquecer → Escribir Parquet → s3://refine/
+3. [Snowflake]     COPY INTO tablas raw desde external stage
 4. [dbt run]       raw → staging → intermediate → marts
-5. [dbt test]      Validate data quality on all models
+5. [dbt test]      Validar calidad de datos en todos los modelos
 ```
 
 ---
 
-## Stack
+## Stack tecnológico
 
-| Layer | Technology | Rationale |
+| Capa | Tecnología | Justificación |
 |---|---|---|
-| Ingestion | Spring Batch 5 | Battle-tested batch framework; native retry, skip, restart semantics |
-| Job Execution | AWS Batch | Managed compute scaling; no cluster maintenance; integrates with ECR natively |
-| Container Registry | Amazon ECR | Tight IAM integration; no auth complexity vs Docker Hub in production |
-| Raw/Refine Storage | Amazon S3 | Cost-effective, durable object store; native Snowflake external stage support |
-| Data Warehouse | Snowflake | Separation of compute/storage; zero-copy cloning for testing; native semi-structured support |
-| Transformation | dbt Core | SQL-first, version-controlled transformations; lineage graph; built-in testing |
-| IaC | Terraform | Multi-cloud portability; mature Snowflake provider; modular composition |
-| Container Runtime | Docker | Reproducible environments; portable between local and AWS Batch |
+| Ingesta | Spring Batch 5 | Framework batch consolidado; semánticas nativas de reintento, salto y reinicio |
+| Ejecución de jobs | AWS Batch | Escalado de cómputo gestionado; sin mantenimiento de clústeres; integración nativa con ECR |
+| Registro de contenedores | Amazon ECR | Integración estrecha con IAM; sin complejidad de autenticación frente a Docker Hub en producción |
+| Almacenamiento Raw/Refine | Amazon S3 | Almacén de objetos duradero y económico; soporte nativo de external stage en Snowflake |
+| Data Warehouse | Snowflake | Separación de cómputo y almacenamiento; clonado zero-copy para pruebas; soporte nativo de datos semi-estructurados |
+| Transformación | dbt Core | Transformaciones SQL versionadas; grafo de linaje; testing integrado |
+| IaC | Terraform | Portabilidad multi-cloud; proveedor maduro de Snowflake; composición modular |
+| Entorno de contenedores | Docker | Entornos reproducibles; portable entre local y AWS Batch |
 
-**Why AWS Batch over Glue or EMR?**
-- Glue: Higher cost for non-Spark workloads; opinionated runtime
-- EMR: Over-engineered for GB-scale daily loads; cluster startup latency
-- AWS Batch: Pay-per-second on Fargate; container-native; no framework lock-in
+**¿Por qué AWS Batch en lugar de Glue o EMR?**
+- Glue: Mayor costo para cargas de trabajo que no usan Spark; entorno de ejecución muy opinionado
+- EMR: Sobredimensionado para cargas diarias a escala de GB; alta latencia de inicio de clúster
+- AWS Batch: Pago por segundo con Fargate; nativo en contenedores; sin lock-in de framework
 
 ---
 
-## Repository Structure
+## Estructura del repositorio
 
 ```
 aws-batch-snowflake-elt-pipeline/
 │
-├── terraform/                          # Infrastructure as Code
+├── terraform/                          # Infraestructura como Código
 │   ├── modules/
-│   │   ├── s3/                        # S3 buckets (raw, refine)
-│   │   ├── batch/                     # AWS Batch compute env, queue, job def
-│   │   ├── ecr/                       # ECR repositories
-│   │   ├── iam/                       # IAM roles and policies
-│   │   └── snowflake_stage/           # Snowflake external stage + storage integration
+│   │   ├── s3/                        # Buckets S3 (raw, refine)
+│   │   ├── batch/                     # Entorno de cómputo, cola y definición de jobs en AWS Batch
+│   │   ├── ecr/                       # Repositorios ECR
+│   │   ├── iam/                       # Roles y políticas IAM
+│   │   └── snowflake_stage/           # External stage de Snowflake + integración de almacenamiento
 │   ├── environments/
-│   │   └── prod/                      # Production environment composition
+│   │   └── prod/                      # Composición del entorno de producción
 │   ├── main.tf
 │   ├── variables.tf
 │   └── outputs.tf
 │
-├── spring-batch-app/                   # Java ingestion service
+├── spring-batch-app/                   # Servicio de ingesta en Java
 │   ├── src/main/java/com/dataplatform/ingestion/
-│   │   ├── config/                    # Batch job configuration
-│   │   ├── job/                       # Job beans and step definitions
-│   │   ├── model/                     # Domain models
+│   │   ├── config/                    # Configuración del job batch
+│   │   ├── job/                       # Beans del job y definiciones de steps
+│   │   ├── model/                     # Modelos de dominio
 │   │   ├── reader/                    # ItemReaders (API, CSV)
-│   │   ├── processor/                 # ItemProcessors (validation)
+│   │   ├── processor/                 # ItemProcessors (validación)
 │   │   └── writer/                    # ItemWriters (S3)
 │   ├── src/main/resources/
 │   │   └── application.yml
 │   ├── pom.xml
 │   └── Dockerfile
 │
-├── batch-processor/                    # Python processing job (AWS Batch)
+├── batch-processor/                    # Job de procesamiento en Python (AWS Batch)
 │   ├── src/
-│   │   ├── processor.py               # Main entry point
-│   │   ├── cleaners.py                # Data cleaning functions
-│   │   ├── loaders.py                 # S3 read/write helpers
-│   │   └── metrics.py                 # Execution metrics logging
+│   │   ├── processor.py               # Punto de entrada principal
+│   │   ├── cleaners.py                # Funciones de limpieza de datos
+│   │   ├── loaders.py                 # Helpers de lectura/escritura en S3
+│   │   └── metrics.py                 # Logging de métricas de ejecución
 │   ├── Dockerfile
 │   └── requirements.txt
 │
-├── dbt/                               # dbt project
+├── dbt/                               # Proyecto dbt
 │   ├── models/
-│   │   ├── staging/                   # Source-aligned models (1:1 with raw tables)
-│   │   ├── intermediate/              # Business logic assembly
-│   │   └── marts/                     # Consumer-facing fact/dim/mart tables
-│   ├── tests/                         # Custom generic tests
-│   ├── macros/                        # Reusable SQL macros
+│   │   ├── staging/                   # Modelos alineados a la fuente (1:1 con tablas raw)
+│   │   ├── intermediate/              # Ensamblaje de lógica de negocio
+│   │   └── marts/                     # Tablas fact/dim/mart orientadas al consumidor
+│   ├── tests/                         # Tests genéricos personalizados
+│   ├── macros/                        # Macros SQL reutilizables
 │   ├── dbt_project.yml
 │   └── profiles.yml.example
 │
 ├── scripts/
-│   ├── bootstrap.sh                   # One-time environment setup
-│   ├── deploy.sh                      # Full infrastructure deploy
-│   ├── run_pipeline.sh                # Manual pipeline trigger
-│   └── setup_snowflake.sql            # Snowflake DDL setup
+│   ├── bootstrap.sh                   # Configuración inicial del entorno
+│   ├── deploy.sh                      # Despliegue completo de infraestructura
+│   ├── run_pipeline.sh                # Ejecución manual del pipeline
+│   └── setup_snowflake.sql            # DDL de configuración en Snowflake
 │
-├── docs/
-│   ├── architecture.md                # Detailed architecture decisions
-│   ├── data-model.md                  # Entity definitions, keys, lineage
-│   └── runbook.md                     # Operational runbook
-│
-└── .github/
-    └── workflows/
-        └── ci.yml                     # CI: dbt compile + terraform validate
+└── docs/
+    ├── architecture.md                # Decisiones de arquitectura detalladas
+    ├── data-model.md                  # Definiciones de entidades, claves y linaje
+    └── runbook.md                     # Manual operativo
 ```
 
 ---
 
-## Data Model
+## Modelo de datos
 
-### Source Entities
+### Entidades fuente
 
-| Entity | Source | Load Strategy | Grain |
+| Entidad | Fuente | Estrategia de carga | Granularidad |
 |---|---|---|---|
 | orders | REST API | Incremental (updated_at) | order_id |
-| order_items | REST API (nested) | Incremental (order updated_at) | order_id + product_id |
+| order_items | REST API (anidado) | Incremental (order updated_at) | order_id + product_id |
 | customers | REST API | Incremental (updated_at) | customer_id |
-| products | CSV file | Full load (weekly) | product_id |
+| products | Archivo CSV | Carga completa (semanal) | product_id |
 
-### dbt Model Layers
+### Capas de modelos dbt
 
 ```
 staging/
-  stg_orders.sql            → cleaned orders from raw
-  stg_order_items.sql       → exploded order line items
-  stg_customers.sql         → cleaned customer records
-  stg_products.sql          → cleaned product catalog
+  stg_orders.sql            → pedidos limpios desde raw
+  stg_order_items.sql       → líneas de pedido expandidas
+  stg_customers.sql         → registros de clientes limpios
+  stg_products.sql          → catálogo de productos limpio
 
 intermediate/
-  int_orders_enriched.sql   → orders joined with customer + status logic
-  int_order_items_priced.sql → line items with current price applied
+  int_orders_enriched.sql   → pedidos unidos con cliente + lógica de estados
+  int_order_items_priced.sql → líneas de pedido con precio vigente aplicado
 
 marts/
-  fct_orders.sql             → order fact table (grain: order_id)
-  dim_customers.sql          → customer dimension (SCD Type 1)
-  dim_products.sql           → product dimension
-  mart_sales_daily.sql       → daily sales aggregate KPIs
-  mart_customer_ltv.sql      → customer lifetime value metrics
+  fct_orders.sql             → tabla de hechos de pedidos (granularidad: order_id)
+  dim_customers.sql          → dimensión de clientes (SCD Tipo 1)
+  dim_products.sql           → dimensión de productos
+  mart_sales_daily.sql       → KPIs agregados de ventas diarias
+  mart_customer_ltv.sql      → métricas de valor de vida del cliente
 ```
 
 ---
 
-## Prerequisites
+## Requisitos previos
 
 ```
-- AWS CLI configured (aws configure)
+- AWS CLI configurado (aws configure)
 - Terraform >= 1.5.0
 - Docker Desktop
 - Java 17 + Maven 3.9
 - Python 3.11
 - dbt-snowflake >= 1.7.0
-- Snowflake account (trial works)
+- Cuenta Snowflake (la versión de prueba funciona)
 ```
 
 ---
 
-## Deployment Guide
+## Guía de despliegue
 
-### Step 1 — Bootstrap environment
+### Paso 1 — Configurar el entorno
 
 ```bash
 cp .env.example .env
-# Fill in: AWS_ACCOUNT_ID, SNOWFLAKE_ACCOUNT, SNOWFLAKE_PASSWORD, etc.
+# Completar: AWS_ACCOUNT_ID, SNOWFLAKE_ACCOUNT, SNOWFLAKE_PASSWORD, etc.
 
 ./scripts/bootstrap.sh
 ```
 
-### Step 2 — Deploy infrastructure
+### Paso 2 — Desplegar la infraestructura
 
 ```bash
 cd terraform/environments/prod
@@ -245,24 +241,24 @@ terraform plan -var-file=terraform.tfvars
 terraform apply -var-file=terraform.tfvars
 ```
 
-Resources created: 2 S3 buckets, ECR repos, AWS Batch compute env + queue + job definitions, IAM roles, Snowflake external stage.
+Recursos creados: 2 buckets S3, repositorios ECR, entorno de cómputo AWS Batch + cola + definiciones de jobs, roles IAM, external stage en Snowflake.
 
-### Step 3 — Build and push Docker images
+### Paso 3 — Construir y publicar imágenes Docker
 
 ```bash
-# Get ECR login
+# Login en ECR
 aws ecr get-login-password --region us-east-1 | \
   docker login --username AWS --password-stdin \
   ${AWS_ACCOUNT_ID}.dkr.ecr.us-east-1.amazonaws.com
 
-# Spring Batch ingestion image
+# Imagen de ingesta Spring Batch
 cd spring-batch-app
 docker build -t ecommerce-ingestion:latest .
 docker tag ecommerce-ingestion:latest \
   ${AWS_ACCOUNT_ID}.dkr.ecr.us-east-1.amazonaws.com/ecommerce-ingestion:latest
 docker push ${AWS_ACCOUNT_ID}.dkr.ecr.us-east-1.amazonaws.com/ecommerce-ingestion:latest
 
-# Batch processor image
+# Imagen del procesador batch
 cd ../batch-processor
 docker build -t ecommerce-processor:latest .
 docker tag ecommerce-processor:latest \
@@ -270,31 +266,31 @@ docker tag ecommerce-processor:latest \
 docker push ${AWS_ACCOUNT_ID}.dkr.ecr.us-east-1.amazonaws.com/ecommerce-processor:latest
 ```
 
-### Step 4 — Setup Snowflake schema
+### Paso 4 — Configurar el esquema en Snowflake
 
 ```bash
 snowsql -a ${SNOWFLAKE_ACCOUNT} -u ${SNOWFLAKE_USER} \
   -f scripts/setup_snowflake.sql
 ```
 
-### Step 5 — Run the pipeline
+### Paso 5 — Ejecutar el pipeline
 
 ```bash
-# Full pipeline (ingestion → processing → transformation)
+# Pipeline completo (ingesta → procesamiento → transformación)
 ./scripts/run_pipeline.sh --date 2024-01-15
 
-# Individual stages
+# Etapas individuales
 ./scripts/run_pipeline.sh --stage ingest --date 2024-01-15
 ./scripts/run_pipeline.sh --stage process --date 2024-01-15
 ./scripts/run_pipeline.sh --stage transform --date 2024-01-15
 ```
 
-### Step 6 — Run dbt
+### Paso 6 — Ejecutar dbt
 
 ```bash
 cd dbt
 cp profiles.yml.example profiles.yml
-# Edit profiles.yml with your Snowflake credentials
+# Editar profiles.yml con las credenciales de Snowflake
 
 dbt deps
 dbt run --select staging
@@ -306,19 +302,19 @@ dbt docs generate && dbt docs serve
 
 ---
 
-## Running Locally (Development)
+## Ejecución local (desarrollo)
 
 ```bash
-# Run Spring Batch app locally (reads from mock API, writes to local /tmp)
+# Ejecutar Spring Batch localmente (lee de API mock, escribe en /tmp local)
 cd spring-batch-app
 mvn spring-boot:run -Dspring-boot.run.profiles=local
 
-# Run batch processor locally (reads from local fixtures)
+# Ejecutar el procesador batch localmente (lee de fixtures locales)
 cd batch-processor
 pip install -r requirements.txt
 python src/processor.py --source local --date 2024-01-15
 
-# Run dbt against dev target
+# Ejecutar dbt contra el target de desarrollo
 cd dbt
 dbt run --target dev
 dbt test --target dev
@@ -326,56 +322,56 @@ dbt test --target dev
 
 ---
 
-## Technical Decisions and Trade-offs
+## Decisiones técnicas y compromisos
 
-### Incremental load strategy
-Watermark-based incremental (`updated_at >= last_run_timestamp`) rather than CDC because:
-- The source API supports filtering by `updated_at`
-- CDC (Debezium) would require source DB access we don't have
-- Accepted trade-off: late-arriving updates within same second may be missed (tolerable for daily batch)
+### Estrategia de carga incremental
+Incremental basada en watermark (`updated_at >= last_run_timestamp`) en lugar de CDC porque:
+- La API fuente soporta filtrado por `updated_at`
+- CDC (Debezium) requeriría acceso a la BD fuente que no está disponible
+- Compromiso aceptado: actualizaciones tardías dentro del mismo segundo pueden omitirse (tolerable para batch diario)
 
-### JSON in Raw, Parquet in Refine
-- Raw preserves source fidelity; no transformation on write, simplifying audit/reprocessing
-- Parquet in Refine enables columnar reads for downstream Snowflake COPY INTO and dbt
+### JSON en Raw, Parquet en Refine
+- Raw preserva la fidelidad de la fuente; sin transformación al escribir, lo que simplifica auditoría y reprocesamiento
+- Parquet en Refine permite lecturas columnares para COPY INTO en Snowflake y para dbt
 
-### Snowflake external stage vs direct COPY
-Using an S3 external stage keeps data in S3 (cost), allows reprocessing without re-ingestion, and separates compute from storage concerns.
+### External stage en Snowflake vs COPY directo
+Usar un external stage en S3 mantiene los datos en S3 (menor costo), permite reprocesamiento sin re-ingesta y separa las responsabilidades de cómputo y almacenamiento.
 
 ### dbt Core vs dbt Cloud
-dbt Core is used to avoid Cloud licensing cost for a portfolio project. In production, dbt Cloud adds scheduling, observability, and team features worth the cost.
+Se usa dbt Core para evitar el costo de licencia de dbt Cloud en un proyecto de portafolio. En producción, dbt Cloud agrega orquestación, observabilidad y funcionalidades de equipo que justifican el costo.
 
 ---
 
-## Future Improvements
+## Mejoras futuras
 
-- [ ] Add Apache Airflow DAG for full orchestration (replace manual scripts)
-- [ ] Implement SCD Type 2 on `dim_customers` for historical tracking
-- [ ] Add data contracts (Great Expectations or dbt expectations package)
-- [ ] Snowflake Dynamic Tables for near-realtime refresh on Consumer layer
-- [ ] Terraform remote state in S3 + DynamoDB lock
-- [ ] GitHub Actions CD pipeline for automated deploys on merge to main
-- [ ] Cost alerting via AWS Budgets (Terraform-managed)
-
----
-
-## Portfolio Notes
-
-### What to highlight in CV/LinkedIn
-- "Designed end-to-end ELT platform processing e-commerce data across Raw/Refine/Consumer layers on AWS"
-- "Implemented incremental batch ingestion with Spring Batch achieving sub-30min daily load latency"
-- "Authored 15+ dbt models with full test coverage enabling self-serve analytics in Snowflake"
-- "Provisioned all cloud infrastructure (AWS Batch, S3, ECR, IAM) via modular Terraform"
-
-### Interview questions this project generates
-- Walk me through the incremental load strategy — how do you handle late-arriving data?
-- Why did you choose AWS Batch over Glue or Lambda for the processing step?
-- How does dbt handle schema changes? What's your strategy for breaking changes?
-- What happens if the Spring Batch job fails mid-run? How do you ensure idempotency?
-- How would you scale this to 100x data volume?
-- How do you manage Snowflake costs as data grows?
+- [ ] Agregar un DAG de Apache Airflow para orquestación completa (reemplazar scripts manuales)
+- [ ] Implementar SCD Tipo 2 en `dim_customers` para seguimiento histórico
+- [ ] Agregar contratos de datos (Great Expectations o paquete dbt expectations)
+- [ ] Snowflake Dynamic Tables para refresco casi en tiempo real en la capa Consumer
+- [ ] Estado remoto de Terraform en S3 + bloqueo con DynamoDB
+- [ ] Pipeline CD con GitHub Actions para despliegues automatizados al mergear a main
+- [ ] Alertas de costos via AWS Budgets (gestionado con Terraform)
 
 ---
 
-## License
+## Notas de portafolio
+
+### Qué destacar en CV/LinkedIn
+- "Diseñé una plataforma ELT de extremo a extremo que procesa datos de e-commerce en capas Raw/Refine/Consumer sobre AWS"
+- "Implementé ingesta batch incremental con Spring Batch logrando una latencia de carga diaria inferior a 30 minutos"
+- "Desarrollé más de 15 modelos dbt con cobertura de tests completa que habilita analytics de autoservicio en Snowflake"
+- "Provisioné toda la infraestructura cloud (AWS Batch, S3, ECR, IAM) mediante Terraform modular"
+
+### Preguntas de entrevista que genera este proyecto
+- Explica la estrategia de carga incremental — ¿cómo manejas datos que llegan tarde?
+- ¿Por qué elegiste AWS Batch en lugar de Glue o Lambda para el paso de procesamiento?
+- ¿Cómo maneja dbt los cambios de esquema? ¿Cuál es tu estrategia para cambios disruptivos?
+- ¿Qué ocurre si el job de Spring Batch falla a mitad de ejecución? ¿Cómo garantizas idempotencia?
+- ¿Cómo escalarías esto a 100 veces el volumen de datos?
+- ¿Cómo gestionas los costos de Snowflake a medida que crecen los datos?
+
+---
+
+## Licencia
 
 MIT
